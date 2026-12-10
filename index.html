@@ -1,0 +1,903 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>谷底回音 — 文字互动小说</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;600;700;900&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  :root {
+    --bg: #07070d;
+    --bg-card: #0f0f18;
+    --text: #d0d0da;
+    --text-dim: #5c5c6e;
+    --accent: #7c6df0;
+    --accent-glow: rgba(124, 109, 240, 0.12);
+    --gold: #c8a34e;
+    --red: #d94a4a;
+    --green: #4cb87a;
+    --blue: #5b8de0;
+    --border: rgba(124, 109, 240, 0.08);
+  }
+  body {
+    font-family: 'Noto Serif SC', 'Songti SC', serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    line-height: 2;
+  }
+
+  /* ===== 星空背景 ===== */
+  #stars-canvas {
+    position: fixed; top: 0; left: 0;
+    width: 100%; height: 100%;
+    z-index: 0; pointer-events: none;
+  }
+
+  /* ===== 主容器 ===== */
+  #app {
+    position: relative; z-index: 1;
+    width: 100%; max-width: 740px;
+    min-height: 100vh;
+    padding: 40px 28px;
+    display: flex; flex-direction: column;
+    justify-content: center;
+  }
+
+  /* ===== 标题画面 ===== */
+  #title-screen { text-align: center; animation: fadeIn 1.2s ease; }
+  #title-screen h1 {
+    font-size: 3.2rem; font-weight: 900;
+    letter-spacing: 0.3em;
+    background: linear-gradient(135deg, var(--accent), var(--gold));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    margin-bottom: 12px;
+  }
+  #title-screen .subtitle {
+    font-size: 0.9rem; color: var(--text-dim);
+    letter-spacing: 0.5em; margin-bottom: 40px;
+  }
+  #title-screen .quote {
+    font-size: 0.92rem; color: var(--text-dim);
+    line-height: 2.1; margin-bottom: 44px;
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    padding: 28px 0;
+  }
+  #title-screen .quote em { color: var(--text); font-style: normal; }
+  .btn {
+    display: inline-block; padding: 14px 52px;
+    font-size: 1.05rem; font-family: inherit;
+    background: transparent; color: var(--accent);
+    border: 1px solid var(--accent); border-radius: 4px;
+    cursor: pointer; transition: all 0.3s ease;
+    letter-spacing: 0.15em;
+  }
+  .btn:hover {
+    background: var(--accent-glow);
+    box-shadow: 0 0 30px var(--accent-glow);
+    transform: translateY(-2px);
+  }
+
+  /* ===== 游戏界面 ===== */
+  #game-screen { display: none; animation: fadeIn 0.8s ease; }
+
+  /* 顶部状态栏 */
+  #status-bar {
+    display: flex; justify-content: space-between;
+    align-items: center; padding: 12px 0;
+    margin-bottom: 28px;
+    border-bottom: 1px solid var(--border);
+    font-size: 0.82rem; color: var(--text-dim);
+  }
+  #status-bar .chapter-label { letter-spacing: 0.12em; }
+  #mindset-row { display: flex; align-items: center; gap: 10px; }
+  #mindset-row .label { font-size: 0.78rem; }
+  #mindset-fill-track {
+    width: 110px; height: 4px;
+    background: rgba(255,255,255,0.06);
+    border-radius: 2px; overflow: hidden;
+  }
+  #mindset-fill {
+    height: 100%; width: 50%;
+    background: linear-gradient(90deg, var(--red), #b08040, var(--green));
+    border-radius: 2px; transition: width 0.6s ease;
+  }
+  #mindset-value {
+    font-size: 0.85rem; color: var(--text);
+    min-width: 22px; text-align: center;
+  }
+
+  /* 音乐按钮 */
+  #music-btn {
+    background: none; border: 1px solid var(--border);
+    color: var(--text-dim); font-size: 1.1rem;
+    cursor: pointer; padding: 4px 10px;
+    border-radius: 3px; transition: all 0.3s ease;
+    font-family: inherit; line-height: 1;
+  }
+  #music-btn:hover { border-color: var(--accent); color: var(--accent); }
+  #music-btn.on { color: var(--accent); border-color: var(--accent); }
+
+  /* 进度指示 */
+  #progress-dots {
+    display: flex; justify-content: center;
+    gap: 8px; margin-bottom: 20px;
+  }
+  #progress-dots .dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.08);
+    transition: all 0.3s ease;
+  }
+  #progress-dots .dot.done { background: var(--accent); }
+  #progress-dots .dot.current { 
+    background: var(--gold);
+    box-shadow: 0 0 8px rgba(200, 163, 78, 0.3);
+  }
+
+  /* 故事正文 */
+  #story-container { margin-bottom: 28px; }
+  #story-text { font-size: 1.02rem; line-height: 2.1; min-height: 180px; }
+  #story-text .line {
+    opacity: 0; transform: translateY(8px);
+    animation: lineReveal 0.5s ease forwards;
+    margin-bottom: 6px;
+  }
+  #story-text .line.em { color: var(--gold); }
+  #story-text .line.dim { color: var(--text-dim); font-size: 0.95rem; }
+  #story-text .line.shake { color: var(--red); }
+  #story-text .line.blue { color: var(--blue); }
+  #story-text .line.ending-title {
+    font-size: 1.8rem; font-weight: 900;
+    text-align: center; letter-spacing: 0.2em;
+    margin: 28px 0;
+    background: linear-gradient(135deg, var(--accent), var(--gold));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  #story-text .line.ending-sub {
+    text-align: center; font-size: 0.92rem;
+    color: var(--text-dim);
+  }
+  #story-text .line.divider {
+    text-align: center; color: var(--text-dim);
+    font-size: 0.8rem; letter-spacing: 0.5em;
+    margin: 16px 0;
+  }
+
+  /* 选项 */
+  #choices { display: flex; flex-direction: column; gap: 10px; margin-bottom: 24px; }
+  .choice-btn {
+    padding: 14px 20px; font-family: inherit;
+    font-size: 0.95rem; background: transparent;
+    color: var(--text); border: 1px solid var(--border);
+    border-radius: 4px; cursor: pointer;
+    transition: all 0.3s ease; text-align: left;
+    line-height: 1.6;
+    opacity: 0; transform: translateY(10px);
+    animation: choiceAppear 0.4s ease forwards;
+  }
+  .choice-btn:hover {
+    border-color: var(--accent); background: var(--accent-glow);
+    color: var(--accent); transform: translateX(4px);
+  }
+  .choice-btn .tag {
+    font-size: 0.72rem; color: var(--text-dim);
+    display: block; margin-top: 3px;
+  }
+  .choice-btn .tag.up { color: var(--green); }
+  .choice-btn .tag.down { color: var(--red); }
+  .choice-btn .tag.zero { color: var(--text-dim); }
+
+  /* ===== 结局 ===== */
+  #ending-screen { display: none; text-align: center; animation: fadeIn 1s ease; }
+  #ending-screen .ending-badge {
+    display: inline-block; padding: 8px 24px;
+    border: 1px solid var(--gold); color: var(--gold);
+    font-size: 0.78rem; letter-spacing: 0.2em;
+    margin-bottom: 28px;
+  }
+  #ending-screen .ending-title-display {
+    font-size: 2.6rem; font-weight: 900;
+    letter-spacing: 0.15em; margin-bottom: 20px;
+    background: linear-gradient(135deg, var(--accent), var(--gold));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  #ending-screen .ending-text {
+    font-size: 1rem; color: var(--text-dim);
+    line-height: 2.1; margin-bottom: 44px;
+    max-width: 580px; margin-left: auto; margin-right: auto;
+  }
+
+  /* ===== 动画 ===== */
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes lineReveal { to { opacity: 1; transform: translateY(0); } }
+  @keyframes choiceAppear { to { opacity: 1; transform: translateY(0); } }
+
+  @media (max-width: 520px) {
+    #app { padding: 24px 16px; }
+    #title-screen h1 { font-size: 2rem; }
+    #story-text { font-size: 0.93rem; }
+    .choice-btn { font-size: 0.9rem; padding: 12px 16px; }
+    #mindset-fill-track { width: 70px; }
+    #ending-screen .ending-title-display { font-size: 1.8rem; }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="stars-canvas"></canvas>
+
+<div id="app">
+  <!-- ===== 标题画面 ===== -->
+  <div id="title-screen">
+    <h1>谷底回音</h1>
+    <div class="subtitle">— 一 段 关 于 低 谷 的 故 事 —</div>
+    <div class="quote">
+      "你投了一千多份简历，一份面试都没有。<br>
+      现在是 <em>2026 年 7 月 3 日</em>，暑假第一天。<br>
+      你独自坐在宿舍里，窗外蝉鸣如潮。<br><br>
+      这个故事，可能也是你自己的故事。"
+    </div>
+    <button class="btn" onclick="startGame()">开 始</button>
+  </div>
+
+  <!-- ===== 游戏界面 ===== -->
+  <div id="game-screen">
+    <div id="status-bar">
+      <span class="chapter-label" id="chapter-label"></span>
+      <div id="mindset-row">
+        <span class="label">心 态</span>
+        <div id="mindset-fill-track"><div id="mindset-fill"></div></div>
+        <span id="mindset-value">5</span>
+      </div>
+      <button id="music-btn" onclick="toggleMusic()" title="背景音乐">♪</button>
+    </div>
+    <div id="progress-dots" id="progress-dots"></div>
+    <div id="story-container"><div id="story-text"></div></div>
+    <div id="choices"></div>
+  </div>
+
+  <!-- ===== 结局画面 ===== -->
+  <div id="ending-screen">
+    <div class="ending-badge" id="ending-badge">END</div>
+    <div class="ending-title-display" id="ending-title"></div>
+    <div class="ending-text" id="ending-text"></div>
+    <button class="btn restart-btn" onclick="restartGame()">再 来 一 次</button>
+  </div>
+</div>
+
+<script>
+// ===== 星空背景 =====
+(function(){
+  const c = document.getElementById('stars-canvas'), cx = c.getContext('2d');
+  let stars = [];
+  function resize(){ c.width=innerWidth; c.height=innerHeight; }
+  resize(); addEventListener('resize', resize);
+  for(let i=0;i<130;i++) stars.push({x:Math.random()*c.width,y:Math.random()*c.height,r:Math.random()*1.4+0.2,a:Math.random(),da:(Math.random()-0.5)*0.01});
+  function draw(){
+    cx.clearRect(0,0,c.width,c.height);
+    for(const s of stars){ s.a+=s.da; if(s.a>1||s.a<0.15) s.da*=-1; cx.beginPath(); cx.arc(s.x,s.y,s.r,0,Math.PI*2); cx.fillStyle=`rgba(208,208,218,${s.a})`; cx.fill(); }
+    requestAnimationFrame(draw);
+  }
+  draw();
+})();
+
+// ===== 故事数据 =====
+const S = {
+  // ——— 序章 ———
+  prologue: {
+    ch: "序章 · 蝉鸣",
+    text: [
+      { t:"—— · —— · ——", cls:"divider" },
+      { t:"2026 年 7 月 3 日。", cls:"" },
+      { t:"暑假的第一天。", cls:"dim" },
+      { t:"", cls:"" },
+      { t:"你是被热醒的。", cls:"" },
+      { t:"宿舍的风扇吱呀吱呀地转，吹出来的全是热风。室友们都走了——回家的回家，实习的实习。三张空床铺，光秃秃的桌板，地上还留着他们临走时撕掉的快递单碎片。", cls:"" },
+      { t:"整栋宿舍楼，可能只剩你一个人了。", cls:"dim" },
+      { t:"", cls:"" },
+      { t:"你翻了个身，摸到枕头边的手机。", cls:"" },
+      { t:"屏幕亮起来的那一瞬间，你的眼睛被刺得眯了一下。", cls:"" },
+      { t:"通知栏很干净。没有新消息。没有新邮件。没有新通知。", cls:"shake" },
+      { t:"你下意识地点开招聘软件——这个动作已经成了肌肉记忆。", cls:"" },
+      { t:"", cls:"" },
+      { t:"「您投递的 1047 份简历中，暂无新的反馈。」", cls:"shake" },
+      { t:"", cls:"" },
+      { t:"1047。", cls:"" },
+      { t:"你盯着这个数字，脑子空空的。", cls:"dim" },
+      { t:"你记得很清楚，昨晚你睡不着，一张一张地数过——投了哪些公司，哪些岗位，哪些连「已读」都没变过。", cls:"" },
+      { t:"1047 份。0 个面试邀请。", cls:"shake" },
+      { t:"你算了算概率，大约是 0%。", cls:"shake" },
+      { t:"", cls:"" },
+      { t:"你忽然觉得很累。一种从骨头缝里渗出来的累。", cls:"dim" },
+      { t:"窗外蝉声嘶鸣，一浪一浪地涌进来。", cls:"dim" },
+      { t:"暑假的第一天，你躺在床上，不知道这一天要干什么，也不知道这个暑假要干什么。", cls:"" },
+      { t:"", cls:"" },
+      { t:"你深吸一口气。", cls:"" },
+      { t:"然后——", cls:"dim" },
+    ],
+    choices: [
+      { t:"再刷一遍招聘软件，看看有没有漏掉的岗位", e:-2, n:"ch1", tag:"心态 -2  继续透支自己" },
+      { t:"打开朋友圈，看看大家都在干什么", e:-1, n:"ch1", tag:"心态 -1  有点不安" },
+      { t:"给一个老朋友打个电话", e:2, n:"ch1", tag:"心态 +2  或许会好受些" },
+      { t:"起床，出去走走，离开这个房间", e:1, n:"ch1", tag:"心态 +1  总比躺着好" },
+    ]
+  },
+
+  // ——— 第一章 ———
+  ch1: {
+    ch: "第一章 · 屏幕那头的沉默",
+    text: [
+      { t:"—— · —— · ——", cls:"divider" },
+      { t:"你开始了一天中的第一次循环。", cls:"dim" },
+      { t:"打开 App A——筛选「最新发布」——浏览——没有适合的——关闭。", cls:"" },
+      { t:"打开 App B——输入关键词——下拉——都是已读过的——关闭。", cls:"" },
+      { t:"打开邮箱——收件箱（0）——垃圾邮件（2）——关闭。", cls:"" },
+      { t:"", cls:"" },
+      { t:"这套流程你每天重复至少十遍。", cls:"" },
+      { t:"有时你在上课时也忍不住打开，看完什么也没有，又默默锁屏。", cls:"dim" },
+      { t:"你甚至养成了一个奇怪的习惯——每隔十几分钟就解锁一次手机，明知道不会有消息，但就是控制不住。", cls:"" },
+      { t:"好像多看一遍，消息就会凭空出现一样。", cls:"dim" },
+      { t:"", cls:"" },
+      { t:"半年前你可不是这样的。", cls:"" },
+      { t:"半年前你斗志满满。", cls:"em" },
+      { t:"你记得那个晚上——你躺在床上刷到一篇《大二开始准备，毕业才能不慌》，看完的那一刻，你感觉全身的血液都涌上来了。", cls:"" },
+      { t:"「我不能等到大四才慌。」", cls:"" },
+      { t:"你爬起来打开电脑，开始列计划。", cls:"" },
+      { t:"要学什么技能、要做什么项目、要考什么证——你写得满满当当。写完之后你觉得特别踏实，好像已经看到了半年后意气风发的自己。", cls:"" },
+      { t:"", cls:"" },
+      { t:"那时的你还不知道，「努力」和「回报」之间，有时候隔着一道看不见的墙。", cls:"shake" },
+      { t:"", cls:"" },
+      { t:"你回过神来，手机屏幕上还是那个 App。", cls:"dim" },
+      { t:"你又刷新了一次。", cls:"" },
+      { t:"什么也没有。", cls:"shake" },
+      { t:"你把手机扣在桌上。", cls:"" },
+      { t:"", cls:"" },
+      { t:"你想起这半年错过的东西。", cls:"dim" },
+    ],
+    choices: [
+      { t:"想起推掉的聚会——「不了，我在做项目」", e:-1, n:"ch2", tag:"心态 -1  回忆带来刺痛" },
+      { t:"想起那些学到凌晨三点的夜晚", e:0, n:"ch2", tag:"心态 ±0  五味杂陈" },
+      { t:"想起爸妈的电话——你总是说「我忙着呢」", e:1, n:"ch2", tag:"心态 +1  也许该多陪陪他们" },
+    ]
+  },
+
+  // ——— 第二章 ———
+  ch2: {
+    ch: "第二章 · 别人的夏天",
+    text: [
+      { t:"—— · —— · ——", cls:"divider" },
+      { t:"你打开了朋友圈。", cls:"dim" },
+      { t:"入眼的第一条——", cls:"" },
+      { t:"室友在青岛的海边拍的合照，配文「小组出游，快乐暑假！」定位是某家海景民宿。", cls:"" },
+      { t:"第二条——", cls:"" },
+      { t:"同班同学晒的工牌，「Day 1 at Tencent」，定位在深圳。下面的评论一排「太强了」「带带我」。", cls:"" },
+      { t:"第三条——", cls:"" },
+      { t:"高中同学发的实习日常，工位上的咖啡和双屏显示器。「实习第一周，学到了好多，感谢 mentor！」", cls:"" },
+      { t:"", cls:"" },
+      { t:"你往下滑，每一条都像一根细针。", cls:"shake" },
+      { t:"你不讨厌他们。真的。他们都很优秀，也都很努力。", cls:"" },
+      { t:"你只是忍不住想——", cls:"dim" },
+      { t:"「那我呢？」", cls:"shake" },
+      { t:"", cls:"" },
+      { t:"你把朋友圈关掉，但又忍不住重新打开。", cls:"" },
+      { t:"如此反复了三次。", cls:"dim" },
+      { t:"每次看到别人的高光时刻，你都觉得自己被按进水里——闷、喘不上气、想逃开又不能。", cls:"" },
+      { t:"", cls:"" },
+      { t:"你想起几个月前，自己也以为暑假会有一个光鲜的实习。", cls:"" },
+      { t:"你甚至提前买了两条通勤穿的白衬衫。", cls:"" },
+      { t:"它们还在衣柜里挂着，吊牌都没拆。", cls:"shake" },
+      { t:"", cls:"" },
+      { t:"你锁了屏。", cls:"" },
+      { t:"宿舍里很安静，只有风扇在转。", cls:"dim" },
+      { t:"你坐在床边，看着窗外明晃晃的阳光，忽然觉得那阳光跟你没什么关系。", cls:"" },
+    ],
+    choices: [
+      { t:"「凭什么他们行我不行？」——不甘心", e:2, n:"ch3", tag:"心态 +2  不甘心也是力量" },
+      { t:"「是不是我真的太差了……」——自我怀疑", e:-2, n:"ch3", tag:"心态 -2  不要这样想" },
+      { t:"关掉手机，不看了", e:0, n:"ch3", tag:"心态 ±0  眼不见为净" },
+    ]
+  },
+
+  // ——— 第三章 ———
+  ch3: {
+    ch: "第三章 · 来路",
+    text: [
+      { t:"—— · —— · ——", cls:"divider" },
+      { t:"记忆像潮水一样涌回来。", cls:"dim" },
+      { t:"你想起这半年是怎么过来的——", cls:"" },
+      { t:"", cls:"" },
+      { t:"三月份，你同时报了网课和训练营。白天上课，晚上看视频做作业，凌晨两点还在调试代码。室友问你最近怎么黑眼圈这么重，你笑着说「卷王附体」。", cls:"" },
+      { t:"四月份，你开始投简历。第一封求职信你改了六遍，每一个字都反复斟酌。投出去之后你每隔半小时就看一次邮箱。三天后收到拒信，你盯着屏幕看了五分钟，然后关掉，继续投。", cls:"" },
+      { t:"五月份，你做了一个完整的项目，从设计到开发到部署，自己一个人搞了三个星期。上线那天你发了条朋友圈，收获了二十几个赞，没有一条来自 HR。", cls:"" },
+      { t:"六月份，考试周 + 海投。别人复习你也在复习，别人考完去玩了你在投简历。你觉得自己像个永动机，不需要休息。", cls:"" },
+      { t:"", cls:"" },
+      { t:"你不敢停下来。", cls:"shake" },
+      { t:"因为一旦停下来，你就会忍不住想——", cls:"" },
+      { t:"「如果假期前还找不到，怎么办？」", cls:"shake" },
+      { t:"", cls:"" },
+      { t:"现在假期到了。你知道答案了。", cls:"shake" },
+      { t:"", cls:"" },
+      { t:"你想起有一次深夜，你坐在电脑前，啃着一份凉透的外卖。屏幕的光映在脸上。你突然不知道自己在这里干什么。", cls:"" },
+      { t:"你放下筷子，看着那份外卖——一盒盖浇饭，已经结了一层油膜。", cls:"" },
+      { t:"你忽然觉得很荒唐。", cls:"" },
+      { t:"这几百天来，你吃了多少份这样的饭？", cls:"" },
+      { t:"你错过了多少场聚会、多少通电话、多少个本可以好好睡的夜晚？", cls:"" },
+      { t:"", cls:"" },
+      { t:"——为了什么？", cls:"shake" },
+      { t:"", cls:"" },
+      { t:"你把外卖盒扔进垃圾桶。", cls:"" },
+      { t:"那天晚上你学到三点。第二天七点起来继续。", cls:"" },
+      { t:"现在你回想起来，觉得那个自己——又心疼，又不甘心。", cls:"" },
+    ],
+    choices: [
+      { t:"「我不后悔。只是结果对不起努力。」", e:1, n:"ch4", tag:"心态 +1  承认努力的价值" },
+      { t:"「后悔了。如果重来，我不会这样活。」", e:-1, n:"ch4", tag:"心态 -1  这条路太累了" },
+      { t:"「我不知道该说什么……」", e:0, n:"ch4", tag:"心态 ±0  沉默也是一种态度" },
+    ]
+  },
+
+  // ——— 第四章 ———
+  ch4: {
+    ch: "第四章 · 裂痕",
+    text: [
+      { t:"—— · —— · ——", cls:"divider" },
+      { t:"你想起了那件事。", cls:"dim" },
+      { t:"那唯一一次离「机会」最近的时候。", cls:"" },
+      { t:"", cls:"" },
+      { t:"五月中旬，你终于收到了一封不一样的邮件。不是拒信，是一份线上笔试邀请。", cls:"" },
+      { t:"你当时激动得差点从椅子上跳起来。", cls:"" },
+      { t:"你花了整整三天准备——刷题、看面经、复习项目细节。你甚至对着镜子练了自我介绍。", cls:"" },
+      { t:"笔试那天，你提前半小时打开电脑，把桌面收拾得干干净净，水杯放在右手边。你觉得自己准备好了。", cls:"" },
+      { t:"", cls:"" },
+      { t:"结果拿到题的时候，你的脑子一片空白。", cls:"shake" },
+      { t:"那些你明明练过的题，在屏幕上看起来完全不一样。你盯着题目，手放在键盘上，一个字都敲不出来。", cls:"" },
+      { t:"时间在一分一秒地走。你听到自己的心跳声。", cls:"dim" },
+      { t:"你开始慌了。越慌越想不起来，越想不起来越慌。", cls:"" },
+      { t:"最后你交了一份只做了一半的答卷。", cls:"shake" },
+      { t:"", cls:"" },
+      { t:"三天后，你收到了感谢信。", cls:"shake" },
+      { t:"你关上电脑，在椅子上坐了很久。然后你躺到床上，盯着天花板，一直到天黑。", cls:"" },
+      { t:"那天你没有吃晚饭。", cls:"dim" },
+      { t:"你也不觉得饿。", cls:"dim" },
+      { t:"", cls:"" },
+      { t:"那之后你投得更猛了。好像只要投得够多，就能把那一次的失败淹没掉。", cls:"" },
+      { t:"但每一次「已读不回」，都是把那天的感觉再复习一遍。", cls:"shake" },
+      { t:"", cls:"" },
+      { t:"你低下头，看着自己的手。", cls:"" },
+      { t:"这双手写了多少行代码、敲了多少封求职信、划拉了多少次手机屏幕。", cls:"" },
+      { t:"可它们连一次机会都抓不住。", cls:"shake" },
+    ],
+    choices: [
+      { t:"「一次失败不代表什么」——给自己打气", e:2, n:"ch5", tag:"心态 +2  从裂缝里透进光" },
+      { t:"「那时候的我，真的好差劲……」", e:-2, n:"ch5", tag:"心态 -2  让回忆继续痛" },
+      { t:"打开电脑，看看那次笔试的题现在会不会做", e:1, n:"ch5", tag:"心态 +1  用行动对抗回忆" },
+    ]
+  },
+
+  // ——— 第五章 ———
+  ch5: {
+    ch: "第五章 · 电话",
+    text: [
+      { t:"—— · —— · ——", cls:"divider" },
+      { t:"手机响了。", cls:"" },
+      { t:"来电显示：妈妈。", cls:"" },
+      { t:"", cls:"" },
+      { t:"你看着屏幕，犹豫了两秒，接起来。", cls:"" },
+      { t:"「喂，妈。」", cls:"" },
+      { t:"「放假了吧？吃饭了没有？」", cls:"" },
+      { t:"「吃了。」", cls:"" },
+      { t:"「热不热呀？宿舍有空调吗？」", cls:"" },
+      { t:"「有风扇，还行。」", cls:"" },
+      { t:"「工作找得怎么样啦？」", cls:"" },
+      { t:"", cls:"" },
+      { t:"这句话来得不早不晚，正好卡在你喉咙里。", cls:"" },
+      { t:"你张了张嘴。", cls:"" },
+      { t:"「还在看。」", cls:"" },
+      { t:"你尽量让声音听起来轻松一些。", cls:"" },
+      { t:"", cls:"" },
+      { t:"其实你听得出——妈妈的声音里带着小心翼翼。她大概猜到了什么，但她不知道怎么问，怕伤到你。所以她只能问「吃了没有」「热不热」「找得怎么样」。", cls:"" },
+      { t:"她翻来覆去就那么几句话。", cls:"" },
+      { t:"以前你觉得她啰嗦。现在你只觉得喉咙发紧。", cls:"" },
+      { t:"", cls:"" },
+      { t:"「别太着急，慢慢来。你还小呢。」", cls:"" },
+      { t:"你「嗯」了一声。", cls:"" },
+      { t:"电话里安静了几秒。", cls:"dim" },
+      { t:"那种沉默很重，压在你们两个人之间。", cls:"" },
+      { t:"", cls:"" },
+      { t:"挂了电话之后，你握着手机，屏幕上的通话时长——4 分 32 秒。", cls:"" },
+      { t:"你又想哭，又哭不出来。", cls:"shake" },
+      { t:"你觉得自己对不起她。", cls:"shake" },
+      { t:"你想起上次回家，她说你瘦了，给你做了一桌子菜。你吃着吃着就走了神，脑子里全是简历的事。", cls:"" },
+      { t:"她看在眼里，什么都没说。", cls:"dim" },
+      { t:"", cls:"" },
+      { t:"你把手机放在桌上。", cls:"" },
+      { t:"窗外的蝉还在叫。", cls:"dim" },
+      { t:"你觉得这个夏天特别长。", cls:"" },
+    ],
+    choices: [
+      { t:"给妈妈发条消息——「妈，我挺好的，别担心」", e:2, n:"ch6", tag:"心态 +2  哪怕骗过自己也好" },
+      { t:"瘫在椅子上，什么都不想做", e:-1, n:"ch6", tag:"心态 -1  被愧疚感压住" },
+      { t:"打开电脑，再做点什么——用忙碌盖住情绪", e:0, n:"ch6", tag:"心态 ±0  逃避也是一种应对" },
+    ]
+  },
+
+  // ——— 第六章 ———
+  ch6: {
+    ch: "第六章 · 深夜独白",
+    text: [
+      { t:"—— · —— · ——", cls:"divider" },
+      { t:"凌晨两点四十七分。", cls:"dim" },
+      { t:"你还没睡。", cls:"" },
+      { t:"", cls:"" },
+      { t:"窗外的蝉终于安静了。整个校园像被按了静音。", cls:"dim" },
+      { t:"你侧躺在床上，手机屏幕亮着，停在招聘软件的页面上。你已经把它刷新到没有新内容可刷了。", cls:"" },
+      { t:"你关掉手机，翻了个身。", cls:"" },
+      { t:"脑海里开始播放那些你不想听的念头——", cls:"" },
+      { t:"", cls:"" },
+      { t:"「是不是我根本不行？」", cls:"shake" },
+      { t:"「别人都能找到，为什么我不行？」", cls:"shake" },
+      { t:"「是不是我选错了方向？」", cls:"shake" },
+      { t:"「那半年的时间，是不是全浪费了？」", cls:"shake" },
+      { t:"", cls:"" },
+      { t:"这些声音一个接一个地冒出来。你试图压下去，但它们像水一样，按下一个，另一个又浮起来。", cls:"" },
+      { t:"你想起高中时老师说的话——「考上大学就好了」。", cls:"" },
+      { t:"现在你考上了。然后呢？", cls:"" },
+      { t:"你想起上学期填的职业规划问卷，你写了满满一页。现在你觉得那页纸像个笑话。", cls:"" },
+      { t:"", cls:"" },
+      { t:"你打开手机，在搜索框里打了一行字：", cls:"" },
+      { t:"「投了一千多份简历没有面试怎么办」", cls:"" },
+      { t:"搜索结果弹出来——", cls:"" },
+      { t:"有鸡汤文：「坚持就是胜利」「机会留给有准备的人」。", cls:"" },
+      { t:"有建议贴：「优化简历」「提升技能」「调整方向」。", cls:"" },
+      { t:"有和你一样的人：「我也是，投了八百份了」「抱抱」「加油」。", cls:"" },
+      { t:"", cls:"" },
+      { t:"你看着那些回复，没有觉得好受，也没有觉得更糟。", cls:"" },
+      { t:"你只是觉得很累。从心脏到指尖都累。", cls:"shake" },
+      { t:"你把手机扔到枕头边，闭上眼睛。", cls:"" },
+      { t:"黑暗里，你听见自己的呼吸声。", cls:"dim" },
+      { t:"很轻，很慢。", cls:"dim" },
+      { t:"你还在这里。你还活着。", cls:"" },
+      { t:"但这并没有让你感觉好一点。", cls:"shake" },
+      { t:"", cls:"" },
+      { t:"你想起白天的那个电话、那条朋友圈、那份只做了一半的笔试。", cls:"dim" },
+      { t:"它们像走马灯一样在你脑海里转。", cls:"" },
+      { t:"你小声说了一句话——", cls:"" },
+      { t:"在只有你一个人的黑暗房间里。", cls:"dim" },
+    ],
+    choices: [
+      { t:"「我不能就这样算了。」——攥紧拳头", e:3, n:"ch7", tag:"心态 +3  憋着一股劲" },
+      { t:"「这段日子……真的好难啊。」——承认脆弱", e:1, n:"ch7", tag:"心态 +1  承认也是一种勇敢" },
+      { t:"「我可能真的不行吧。」——被黑暗吞没", e:-3, n:"ch7", tag:"心态 -3  别！" },
+      { t:"什么都不想，逼自己睡觉", e:0, n:"ch7", tag:"心态 ±0  熬过去再说" },
+    ]
+  },
+
+  // ——— 第七章 ———
+  ch7: {
+    ch: "第七章 · 回音",
+    text: [
+      { t:"—— · —— · ——", cls:"divider" },
+      { t:"第二天。或者说——同一个夜晚的尾巴。", cls:"dim" },
+      { t:"你迷迷糊糊地睡了一会儿，又被光弄醒了。", cls:"" },
+      { t:"天亮了。", cls:"dim" },
+      { t:"", cls:"" },
+      { t:"你拿起手机——一晚上的消息汇总。", cls:"" },
+      { t:"班级群：99+，在讨论暑假实习的事。", cls:"" },
+      { t:"你直接滑过。", cls:"" },
+      { t:"然后你看到了一条私聊。", cls:"" },
+      { t:"", cls:"" },
+      { t:"是上学期选修课的那位教授。", cls:"" },
+      { t:"你只在他的课上做过一次展示，之后没怎么联系过。", cls:"" },
+      { t:"消息是凌晨发的，大概教授也是个夜猫子——", cls:"" },
+      { t:"", cls:"" },
+      { t:"「××同学，我记得你上学期做的那个项目，思路很不错。我现在有个朋友在做一个相关的创业项目，正在招人。我把你的简历推给他了，他挺感兴趣的。你有空的话可以跟他聊聊，不一定非要去，就当多认识个人。祝好。」", cls:"blue" },
+      { t:"", cls:"" },
+      { t:"你盯着这条消息，愣了很久。", cls:"" },
+      { t:"你的第一反应不是开心——而是怀疑。", cls:"" },
+      { t:"「真的假的？」", cls:"" },
+      { t:"「会不会又是客气话？」", cls:"" },
+      { t:"「万一去了又不行怎么办？」", cls:"" },
+      { t:"", cls:"" },
+      { t:"那些自我否定的声音又涌了上来。", cls:"" },
+      { t:"但这一次，在那些声音下面，你好像还听到了一点别的东西——", cls:"" },
+      { t:"", cls:"" },
+      { t:"非常微弱，但它在那里。", cls:"em" },
+      { t:"像一粒火星，埋在灰烬底下。", cls:"em" },
+    ],
+    choices: [
+      { t:"立刻加好友，认真准备，抓住这个机会", e:3, n:"ch8", tag:"心态 +3  哪怕再试一次" },
+      { t:"先回复教授表示感谢，再想想自己要不要去", e:1, n:"ch8", tag:"心态 +1  谨慎但开放" },
+      { t:"「算了，去了也会搞砸的。」——退缩", e:-2, n:"ch8", tag:"心态 -2  别退缩啊" },
+      { t:"去洗把脸，冷静一下再做决定", e:0, n:"ch8", tag:"心态 ±0  先稳住自己" },
+    ]
+  },
+
+  // ——— 第八章 ———
+  ch8: {
+    ch: "第八章 · 破晓之前",
+    text: [
+      { t:"—— · —— · ——", cls:"divider" },
+      { t:"你放下手机。", cls:"" },
+      { t:"那条消息还亮在屏幕上。", cls:"" },
+      { t:"你没有马上回复——不是因为犹豫，而是因为你需要一点时间，让自己相信这是真的。", cls:"" },
+      { t:"", cls:"" },
+      { t:"你站起来，走到窗边。", cls:"" },
+      { t:"拉开窗帘。", cls:"" },
+      { t:"", cls:"" },
+      { t:"外面是清晨六点的天空。", cls:"" },
+      { t:"夏季的天空亮得很早，东方有一层淡淡的橘色，云被染成了浅金色。", cls:"" },
+      { t:"蝉还没开始叫。校园很安静。", cls:"dim" },
+      { t:"", cls:"" },
+      { t:"你忽然意识到——你已经很久没有看过日出了。", cls:"" },
+      { t:"这半年里，你看过无数次凌晨三点的夜空，却从来没有留意过清晨六点的天光。", cls:"" },
+      { t:"", cls:"" },
+      { t:"你站在窗前，看了一会儿。", cls:"" },
+      { t:"", cls:"" },
+      { t:"你不知道接下来会发生什么。", cls:"" },
+      { t:"也许这个机会会像之前一样落空。也许不会。", cls:"" },
+      { t:"你不知道自己的方向对不对。不知道还要投多少份简历才能等到一个肯定的回复。", cls:"" },
+      { t:"你不知道这个暑假结束的时候，自己是会笑还是会哭。", cls:"" },
+      { t:"", cls:"" },
+      { t:"但你知道了另外一件事——", cls:"em" },
+      { t:"", cls:"" },
+      { t:"你知道吗？", cls:"" },
+    ],
+    choices: [
+      { t:"「我还不想放弃。」", e:0, n:"ending", tag:"选择 · 向前走" },
+      { t:"「我想休息一下，但不会停下。」", e:0, n:"ending", tag:"选择 · 慢一点也可以" },
+      { t:"「我……不知道。但我还在这里。」", e:0, n:"ending", tag:"选择 · 诚实地留下" },
+    ]
+  }
+};
+
+// ===== 结局 =====
+const END = {
+  hope: {
+    badge: "—— END · 星火不灭 ——",
+    title: "星火不灭",
+    text: [
+      "你选择了不放弃。不是因为有了确切的希望，而是因为——你心里那团火还没灭。",
+      "1047 份简历，0 个面试。这个数字刺痛过你，但它没有定义你。你走过的每一个深夜、写下的每一行代码、改过的每一版简历——它们都是真实的。它们不会因为没有被看见就失去意义。",
+      "你依然不知道 offer 什么时候会来。但你不再用「有没有人要」来衡量自己的价值。",
+      "你决定这个暑假做一个真正让你自己骄傲的东西。不是为了简历，是为了自己。你相信，当你不再焦虑地追赶别人的步伐时，你才能看清自己的路。",
+      "窗外天光大亮。你打开了电脑。",
+      "—— 这一次，不是为了成为别人眼中的谁。是为了成为你自己。",
+    ]
+  },
+  flow: {
+    badge: "—— END · 静水深流 ——",
+    title: "静水深流",
+    text: [
+      "你没有找到确定的答案，但你学会了与不确定共存。",
+      "那些自我怀疑的夜晚依然会来——深夜两点半，它们会准时敲你的门。但你已经不再拼命把它们赶走了。你学会了让它们坐在旁边，给它们倒杯水，然后继续做你的事。",
+      "努力了那么久没有结果——这件事依然让你难受。但你不再把它当作对自己的宣判。你开始理解：有时候不是你不优秀，只是时间没到，或者路还没对。",
+      "你决定这个暑假放慢一点。读几本一直想读的书，学一个纯粹因为好奇而想学的东西，回一趟家，陪妈妈好好吃几顿饭。",
+      "当你不再把「优秀」当作唯一的答案——你发现生活还有其他可能性。",
+      "静水之下，自有深流。",
+    ]
+  },
+  glow: {
+    badge: "—— END · 谷底微光 ——",
+    title: "谷底微光",
+    text: [
+      "你还躺在谷底。这里很暗，很安静，你不想动。",
+      "这没什么可羞耻的。人不是机器，不能一直运转。那些「永不放弃」的口号救不了你，但承认「我现在真的很难受」——这本身就是一种勇气。",
+      "你不知道明天会不会好起来。你不知道下学期要不要继续投简历，不知道改方向还来不来得及，不知道自己是不是真的适合走这条路。",
+      "你不知道。",
+      "但你还在这里。你还愿意睁开眼，还能看到窗外的光，还能在那些黑暗的念头涌上来的时候——没有完全被它们淹没。",
+      "谷底也是有光的。虽然很微弱，但你还能看见。",
+      "先在这里躺一会儿吧。不着急。等你休息够了——再站起来。",
+    ]
+  }
+};
+
+// ===== 环境音乐生成器 =====
+// 使用缓起缓落的和弦铺底，营造氛围感
+const AMBIENT = {
+  ac: null, playing: false, chordTimer: null, chordIdx: 0,
+  masterGain: null, delayNode: null, delayGain: null,
+
+  // A 小调和弦进行 (Am - Fmaj7 - G - Em - Am)
+  // 每个和弦由多个频率组成，缓慢淡入淡出
+  chords: [
+    { freqs: [220, 261.63, 329.63], dur: 8 },  // Am
+    { freqs: [174.61, 220, 261.63], dur: 6 },   // Fmaj7
+    { freqs: [196, 246.94, 293.66], dur: 5 },   // G
+    { freqs: [164.81, 220, 329.63], dur: 5 },   // Em
+    { freqs: [220, 261.63, 329.63], dur: 8 },   // Am
+    { freqs: [185, 233.08, 277.18], dur: 6 },   // Bdim
+    { freqs: [164.81, 207.65, 261.63], dur: 6 },// E7
+    { freqs: [220, 261.63, 329.63], dur: 8 },   // Am
+  ],
+
+  async start() {
+    if (this.ac) { this.stop(); }
+    this.ac = new (window.AudioContext || window.webkitAudioContext)();
+
+    // 主音量
+    this.masterGain = this.ac.createGain();
+    this.masterGain.gain.value = 0.20;
+    this.masterGain.connect(this.ac.destination);
+
+    // 延迟效果（空间感）
+    this.delayNode = this.ac.createDelay(1.2);
+    this.delayNode.delayTime.value = 0.6;
+    this.delayGain = this.ac.createGain();
+    this.delayGain.gain.value = 0.2;
+    this.delayNode.connect(this.delayGain);
+    this.delayGain.connect(this.masterGain);
+
+    this.playing = true;
+    this.chordIdx = 0;
+    this.playChord();
+  },
+
+  playChord() {
+    if (!this.playing) return;
+    const c = this.chords[this.chordIdx % this.chords.length];
+    const now = this.ac.currentTime;
+    const fadeIn = 1.5;   // 淡入 1.5 秒
+    const fadeOut = 2.0;  // 淡出 2 秒
+    const sustain = c.dur - fadeIn - fadeOut;
+
+    c.freqs.forEach(freq => {
+      const osc = this.ac.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+
+      const env = this.ac.createGain();
+      env.gain.setValueAtTime(0, now);
+      env.gain.linearRampToValueAtTime(0.06, now + fadeIn);
+      if (sustain > 0) {
+        env.gain.setValueAtTime(0.06, now + fadeIn + sustain);
+      }
+      env.gain.linearRampToValueAtTime(0, now + fadeIn + Math.max(sustain, 0) + fadeOut);
+
+      osc.connect(env);
+      env.connect(this.masterGain);
+
+      // 送到延迟
+      const send = this.ac.createGain();
+      send.gain.value = 0.3;
+      env.connect(send);
+      send.connect(this.delayNode);
+
+      osc.start(now);
+      osc.stop(now + c.dur + 0.5);
+    });
+
+    this.chordIdx++;
+    this.chordTimer = setTimeout(() => this.playChord(), c.dur * 1000);
+  },
+
+  stop() {
+    this.playing = false;
+    if (this.chordTimer) { clearTimeout(this.chordTimer); this.chordTimer = null; }
+    if (this.ac) { this.ac.close().catch(() => {}); this.ac = null; }
+  },
+
+  toggle() {
+    if (this.playing) { this.stop(); return false; }
+    else { this.start(); return true; }
+  }
+};
+
+function toggleMusic() {
+  const btn = document.getElementById('music-btn');
+  const on = AMBIENT.toggle();
+  btn.classList.toggle('on', on);
+  btn.textContent = on ? '♫' : '♪';
+}
+
+// ===== 游戏引擎 =====
+let mindset = 5, cur = null, animating = false, cdelay = null;
+
+// 场景列表（用于进度点）
+const SCENE_LIST = ["prologue","ch1","ch2","ch3","ch4","ch5","ch6","ch7","ch8"];
+
+function startGame(){
+  document.getElementById('title-screen').style.display='none';
+  document.getElementById('game-screen').style.display='block';
+  mindset=5; updateMindset();
+  renderDots(-1);
+  showScene('prologue');
+  // 自动开启背景音乐
+  toggleMusic();
+}
+function restartGame(){
+  document.getElementById('ending-screen').style.display='none';
+  document.getElementById('game-screen').style.display='block';
+  mindset=5; updateMindset();
+  renderDots(-1);
+  showScene('prologue');
+}
+
+function updateMindset(){
+  const f=document.getElementById('mindset-fill');
+  const v=document.getElementById('mindset-value');
+  const p=Math.min(100,Math.max(0,(mindset/10)*100));
+  f.style.width=p+'%'; v.textContent=mindset;
+}
+
+function renderDots(idx){
+  const el=document.getElementById('progress-dots');
+  el.innerHTML='';
+  SCENE_LIST.forEach((id,i)=>{
+    const d=document.createElement('span'); d.className='dot';
+    if(i<idx) d.classList.add('done');
+    else if(i===idx) d.classList.add('current');
+    el.appendChild(d);
+  });
+}
+
+function showScene(id){
+  if(animating) return;
+  if(cdelay){clearTimeout(cdelay);cdelay=null;}
+  const sc=S[id];
+  if(!sc){ showEnding(); return; }
+  cur=id; animating=true;
+  const si=SCENE_LIST.indexOf(id);
+  renderDots(si);
+
+  document.getElementById('chapter-label').textContent=sc.ch;
+  const st=document.getElementById('story-text'), ch=document.getElementById('choices');
+  st.innerHTML=''; ch.innerHTML='';
+
+  let last=0;
+  sc.text.forEach((l,i)=>{
+    const p=document.createElement('p');
+    p.className='line'+(l.cls?' '+l.cls:'');
+    p.textContent=l.t;
+    p.style.animationDelay=(i*0.1)+'s';
+    st.appendChild(p);
+    last=(i+1)*100;
+  });
+
+  cdelay=setTimeout(()=>{
+    ch.innerHTML='';
+    sc.choices.forEach((c,ci)=>{
+      const b=document.createElement('button');
+      b.className='choice-btn';
+      b.style.animationDelay=(ci*0.08)+'s';
+      let tc='zero';
+      if(c.e>0) tc='up'; else if(c.e<0) tc='down';
+      b.innerHTML=c.t+'<span class="tag '+tc+'">'+c.tag+'</span>';
+      b.addEventListener('click',()=>{
+        if(animating) return;
+        mindset=Math.max(0,Math.min(10,mindset+c.e));
+        updateMindset();
+        if(c.n==='ending') showEnding();
+        else showScene(c.n);
+      });
+      ch.appendChild(b);
+    });
+    animating=false;
+  }, last+400);
+}
+
+function selectEnding(score) { return score >= 7 ? 'hope' : score >= 4 ? 'flow' : 'glow'; }
+
+function showEnding(){
+  animating=false;
+  if(cdelay){clearTimeout(cdelay);cdelay=null;}
+  renderDots(SCENE_LIST.length); // 全部点亮
+  document.getElementById('game-screen').style.display='none';
+
+  const key = selectEnding(mindset);
+
+  const e=END[key];
+  document.getElementById('ending-badge').textContent=e.badge;
+  document.getElementById('ending-title').textContent=e.title;
+  document.getElementById('ending-text').innerHTML=e.text.map(t=>'<p style="margin-bottom:14px">'+t+'</p>').join('');
+  document.getElementById('ending-screen').style.display='block';
+}
+</script>
+</body>
+</html>
