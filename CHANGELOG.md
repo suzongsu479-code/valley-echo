@@ -4,7 +4,7 @@
 
 - Prepared an independent, licensed copy of the existing story prototype.
 - Extracted the actual ending selector for regression checks.
-- Fixed stylesheet @import placement; retained system font fallback.
+- Fixed stylesheet @import placement and a duplicate progress ID attribute; retained system font fallback.
 - Added graph reachability, ending thresholds, documentation and CI.
 
 The earlier project has a 2026-07-04 public initial commit; this is not a claim
